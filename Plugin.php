@@ -5,12 +5,14 @@ if (!defined('__TYPECHO_ROOT_DIR__')) exit;
  * 
  * @package Smilies
  * @author 饭饭
- * @version 2.0.2
+ * @version 2.1.0
  * @dependence 14.10.10-*
  * @link https://github.com/noisky/typecho-smilies
  */
 class Smilies_Plugin implements Typecho_Plugin_Interface
 {
+	const VERSION = '2.1.0';
+
 	/**
 	 * 激活插件方法,如果激活失败,直接抛出异常
 	 * 
@@ -62,9 +64,15 @@ class Smilies_Plugin implements Typecho_Plugin_Interface
 			. '</code></pre>'
 			. '</div>';
 
-		$cdn = new Typecho_Widget_Helper_Form_Element_Text('cdn',
-		NULL,'',_t('表情图片CDN地址'),_t('留空使用插件本地图片；填写对应 usr/plugins/ 目录的地址，例如 https://cdn.example.com/usr/plugins/，样式表仍从本地加载'));
-		$cdn->input->setAttribute('class','w-50');
+		$cdn = new Typecho_Widget_Helper_Form_Element_Text(
+			'cdn',
+			NULL,
+			'',
+			_t('表情图片CDN地址'),
+			_t('留空使用本地图片；填写 <code>paopao</code> 的上一级目录地址（不含 <code>paopao/</code>，样式表仍走本地）。<br>填写示例：<code>https://cdn.example.com/img</code><br>实际加载：<code>https://cdn.example.com/img/paopao/sprite@2x.webp</code>、<code>呵呵.webp</code>')
+		);
+		$cdn->input->setAttribute('class', 'w-50');
+		$cdn->input->setAttribute('placeholder', 'https://cdn.example.com/img');
 		$form->addInput($cdn);
 
 		$textareaid = new Typecho_Widget_Helper_Form_Element_Text('textareaid',
@@ -127,7 +135,7 @@ class Smilies_Plugin implements Typecho_Plugin_Interface
 	/**
 	 * 获取表情插件资源地址
 	 *
-	 * CDN配置填写插件资源根地址，留空时使用本地插件目录。
+	 * CDN配置填写 paopao 目录的上一级地址（不要包含 paopao/），留空时使用本地插件目录。
 	 *
 	 * @access private
 	 * @param string $path 资源相对路径
@@ -215,29 +223,37 @@ class Smilies_Plugin implements Typecho_Plugin_Interface
 
 		$smiliesurl = self::assetUrl('paopao/', $options, $settings);
 		$smiliesurlHtml = htmlspecialchars($smiliesurl, ENT_QUOTES, 'UTF-8');
+		$spriteUrl = self::assetUrl('paopao/sprite@2x.webp', $options, $settings) . '?v=' . rawurlencode(self::VERSION);
+		$spriteUrlHtml = htmlspecialchars($spriteUrl, ENT_QUOTES, 'UTF-8');
 		$smiled = array();
 		$smiliesicon = array();
 		$smiliestag = array();
 		$smiliesimg = array();
 		$smilies = '<div class="btn ">选择表情</div>';
+		$spriteCols = 10;
+		$iconSize = 30;
+		$index = 0;
 
 		foreach ($smiliestrans as $tag=>$grin) {
 			$tagHtml = htmlspecialchars($tag, ENT_QUOTES, 'UTF-8');
 			$tagJs = htmlspecialchars((string) json_encode($tag, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT), ENT_QUOTES, 'UTF-8');
-			$grinHtml = htmlspecialchars($grin, ENT_QUOTES, 'UTF-8');
 
-			if (!in_array($grin,$smiled)) {
+			if (!in_array($grin,$smiled,true)) {
 				$smiled[] = $grin;
-				$smiliesicon[] = '<span onclick="Smilies.grin('.$tagJs.');" data-tag=" '.$tagHtml.' " class="face"><img src="'.$smiliesurlHtml.$grinHtml.'" loading="lazy" decoding="async" width="30" height="30" alt="'.$grinHtml.'"/></span>';
+				$posX = -($index % $spriteCols) * $iconSize;
+				$posY = -((int) floor($index / $spriteCols)) * $iconSize;
+				$labelHtml = htmlspecialchars(trim($tag, '@()'), ENT_QUOTES, 'UTF-8');
+				$smiliesicon[] = '<span onclick="Smilies.grin('.$tagJs.');" data-tag=" '.$tagHtml.' " class="face" title="'.$labelHtml.'"><span class="face-sprite" style="background-position:'.$posX.'px '.$posY.'px;" role="img" aria-label="'.$labelHtml.'"></span></span>';
+				$index++;
 			}
 
 			$smiliestag[] = $tag;
-			$grin =str_replace("@2x", "", $grin);
+			$grin = str_replace('@2x.png', '.webp', $grin);
 			$grinHtml = htmlspecialchars($grin, ENT_QUOTES, 'UTF-8');
-			$smiliesimg[] = '<img class="smilies"  src="'.$smiliesurlHtml.$grinHtml.'" loading="lazy" decoding="async" alt="'.$grinHtml.'"/>';
+			$smiliesimg[] = '<img class="smilies" src="'.$smiliesurlHtml.$grinHtml.'" loading="lazy" decoding="async" width="30" height="30" alt="'.$grinHtml.'"/>';
 		}
 
-		return array($smilies,$smiliesicon,$smiliestag,$smiliesimg);
+		return array($smilies,$smiliesicon,$smiliestag,$smiliesimg,$spriteUrlHtml);
 	}
 
 	/**
@@ -251,7 +267,7 @@ class Smilies_Plugin implements Typecho_Plugin_Interface
 		$options = Helper::options();
 		$settings = $options->plugin('Smilies');
 		// CDN只替换表情图片，样式表使用插件本地文件，避免CDN未同步CSS时图片按原始尺寸显示。
-		$smiliedcss = Typecho_Common::url('Smilies/smilies.css', $options->pluginUrl);
+		$smiliedcss = Typecho_Common::url('Smilies/smilies.css', $options->pluginUrl) . '?v=' . rawurlencode(self::VERSION);
 		if (self::settingEnabled($settings, 'postmode', false)) {
 			echo '<link href="'.$smiliedcss.'" rel="stylesheet" type="text/css" />';
 			echo '<section class="typecho-post-option"><label for="template" class="typecho-label">'._t('选择表情').'</label><p>';
@@ -278,7 +294,7 @@ class Smilies_Plugin implements Typecho_Plugin_Interface
 		// 每个请求只追加一次图片标签白名单，避免多条评论重复累加。
 		static $allowedImgTagAdded = false;
 		if (!$allowedImgTagAdded) {
-			$imgTag = '<img src="" alt="" style="" loading="" decoding=""/>';
+			$imgTag = '<img src="" alt="" style="" width="" height="" loading="" decoding=""/>';
 			$allowedTags = self::stringValue($options->commentsHTMLTagAllowed);
 			if (false === strpos($allowedTags, $imgTag)) {
 				$options->commentsHTMLTagAllowed = $allowedTags . $imgTag;
@@ -308,14 +324,12 @@ class Smilies_Plugin implements Typecho_Plugin_Interface
 		// 固定为始终展开，不再显示弹窗按钮。
 		$smiliesdisplay = ' style="display:block;"';
 
-		//罗列表情图标
+		//罗列表情图标（默认展开，单张雪碧图按需加载）
 		$arrays = self::parsesmilies();
-		$smilies = '';
-		foreach ($arrays['1'] as $icon) {
-			$smilies .= $icon;
-		}
+		$smilies = implode('', $arrays['1']);
+		$spriteUrlHtml = $arrays['4'];
 
-		$output = '<div id="smiliesbox"'.$smiliesdisplay.'>';
+		$output = '<div id="smiliesbox"'.$smiliesdisplay.' data-sprite-url="'.$spriteUrlHtml.'">';
 		$output .= $smilies;
 		$output .= '</div>';
 
@@ -418,7 +432,40 @@ Smilies = {
         }
 
         Smilies.restoreScroll(myField, scrollTop, scrollLeft, pageX, pageY);
+    },
+    initSprite : function () {
+        var box = this.domId("smiliesbox");
+        if (!box) {
+            return;
+        }
+        var url = box.getAttribute("data-sprite-url");
+        if (!url) {
+            return;
+        }
+        var applySprite = function () {
+            box.style.setProperty("--smilies-sprite-url", \'url("\' + url + \'")\');
+            box.removeAttribute("data-sprite-url");
+        };
+        if (typeof IntersectionObserver !== "function") {
+            applySprite();
+            return;
+        }
+        var observer = new IntersectionObserver(function (entries) {
+            for (var i = 0; i < entries.length; i++) {
+                if (entries[i].isIntersecting) {
+                    observer.disconnect();
+                    applySprite();
+                    break;
+                }
+            }
+        }, { rootMargin: "200px 0px" });
+        observer.observe(box);
     }
+};
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", function () { Smilies.initSprite(); });
+} else {
+    Smilies.initSprite();
 }
 //]]>
 </script>';

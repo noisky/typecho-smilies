@@ -36,3 +36,4 @@ prepros.config
 node_modules/
 tools/tmp/
 deploy/
+.openidea/

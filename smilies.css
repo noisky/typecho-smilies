@@ -21,3 +21,12 @@
     height: 30px;
 	margin: 2px;
 }
+.face .face-sprite {
+    display: block;
+    width: 30px;
+    height: 30px;
+    margin: 2px;
+    background-image: var(--smilies-sprite-url);
+    background-repeat: no-repeat;
+    background-size: 300px 180px;
+}
